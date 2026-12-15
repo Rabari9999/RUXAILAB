@@ -1,4 +1,67 @@
 // Utility functions for SART data processing
+import {
+  getTaskAnswerForDefinition,
+  getTaskDefinitionsOfType,
+} from './taskDefinitions'
+
+export const ALL_SART_TASKS = 'all'
+
+export function getSARTTaskDefinitions(userTasks) {
+  return getTaskDefinitionsOfType(userTasks, 'sart')
+}
+
+// One response per participant and SART task, limited to the selected task
+export function getSARTResponses(
+  answersByUser,
+  taskDefinitions,
+  selectedTaskIndex = ALL_SART_TASKS,
+) {
+  const selectedTasks =
+    selectedTaskIndex === ALL_SART_TASKS
+      ? taskDefinitions
+      : taskDefinitions.filter(({ index }) => index === selectedTaskIndex)
+
+  return Object.values(answersByUser || {}).flatMap((answer, userIndex) =>
+    selectedTasks.flatMap((taskDefinition) => {
+      const taskAnswer = getTaskAnswerForDefinition(
+        answer?.tasks,
+        taskDefinition,
+      )
+      const answers = taskAnswer?.sartAnswers
+      if (!answers || typeof answers !== 'object') return []
+
+      const demand =
+        (answers.instability || 0) +
+        (answers.complexity || 0) +
+        (answers.variability || 0)
+      const supply =
+        (answers.arousal || 0) +
+        (answers.concentration || 0) +
+        (answers.division || 0) +
+        (answers.spareCapacity || 0)
+      const understanding =
+        (answers.informationQuantity || 0) +
+        (answers.informationQuality || 0) +
+        (answers.familiarity || 0)
+
+      return [
+        {
+          ...taskAnswer,
+          name: answer.fullName || `Participant ${userIndex + 1}`,
+          taskIndex: taskDefinition.index,
+          taskName:
+            taskDefinition.task.taskName || `Task ${taskDefinition.index + 1}`,
+          sartAnswers: answers,
+          demand,
+          supply,
+          understanding,
+          saScore: understanding - demand + supply,
+        },
+      ]
+    }),
+  )
+}
+
 export const sartDimensions = [
   {
     key: 'instability',
