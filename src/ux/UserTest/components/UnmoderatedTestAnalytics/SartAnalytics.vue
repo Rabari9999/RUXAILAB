@@ -2,14 +2,26 @@
   <v-card class="fill-height" style="border-radius: 0;">
     <v-container fluid class="pa-6 fill-height" style="overflow-y: auto;">
       <!-- Header Section -->
-      <div class="mb-8">
-        <h1 class="text-h3 font-weight-bold text-primary">
-          SART Analytics
-        </h1>
-        <p class="text-h6 text-grey-darken-1">
-          Situation Awareness insights based on Situation Awareness Rating Technique
-        </p>
-      </div>
+      <v-row class="mb-8" align="center">
+        <v-col cols="12" sm="6">
+          <h1 class="text-h3 font-weight-bold text-primary">
+            SART Analytics
+          </h1>
+          <p class="text-h6 text-grey-darken-1">
+            Situation Awareness insights based on Situation Awareness Rating Technique
+          </p>
+        </v-col>
+        <v-col cols="12" sm="6">
+          <v-select
+            v-model="selectedTaskIndex"
+            :items="taskFilterOptions"
+            label="Task"
+            density="compact"
+            variant="outlined"
+            hide-details
+          />
+        </v-col>
+      </v-row>
 
       <!-- Overview Cards -->
       <v-row class="mb-0">
@@ -530,8 +542,17 @@ class="dimension-detail pa-4"
 </template>
 
 <script setup>
-import { ref, computed, nextTick, watchEffect } from 'vue'
-import { getSARTData, sartDimensions, getSALevel, getSAColor, getDimensionColor } from '@/ux/UserTest/utils/sartData'
+import { ref, computed, nextTick, watch, watchEffect } from 'vue'
+import {
+  ALL_SART_TASKS,
+  getSARTData,
+  getSARTResponses,
+  getSARTTaskDefinitions,
+  sartDimensions,
+  getSALevel,
+  getSAColor,
+  getDimensionColor,
+} from '@/ux/UserTest/utils/sartData'
 import { useStore } from 'vuex'
 import {
   Chart as ChartJS,
@@ -570,6 +591,7 @@ const analytics = ref({
 
 const detailsModal = ref(false)
 const selectedResponse = ref(null)
+const selectedTaskIndex = ref(ALL_SART_TASKS)
 const radarCanvas = ref(null)
 let radarChart = null
 
@@ -586,33 +608,25 @@ const tableHeaders = [
 const test = computed(() => store.getters.test?.testStructure || {})
 const testAnswerDocument = computed(() => store.getters.visibleUserAnswers || {});
 
-// Get SART responses from test answers
-const sartData = computed(() => Object.values(testAnswerDocument.value || {}).flatMap((item, index) => {
-  return Object.values(item.tasks || {})
-    .filter(task => test.value?.userTasks?.[task.taskId]?.taskType === "sart")
-    .filter(task => task.sartAnswers && typeof task.sartAnswers === 'object')
-    .map((task) => {
-      // Calculate scores for each response
-      const answers = task.sartAnswers || {}
-      const demand = (answers.instability || 0) + (answers.complexity || 0) + (answers.variability || 0)
-      const supply = (answers.arousal || 0) + (answers.concentration || 0) +
-        (answers.division || 0) + (answers.spareCapacity || 0)
-      const understanding = (answers.informationQuantity || 0) +
-        (answers.informationQuality || 0) +
-        (answers.familiarity || 0)
-      const saScore = understanding - demand + supply
+const sartTaskDefinitions = computed(() =>
+  getSARTTaskDefinitions(test.value.userTasks),
+)
+const taskFilterOptions = computed(() => [
+  { title: 'All tasks', value: ALL_SART_TASKS },
+  ...sartTaskDefinitions.value.map(({ task, index }) => ({
+    title: task.taskName || `Task ${index + 1}`,
+    value: index,
+  })),
+])
 
-      return {
-        ...task,
-        name: item.fullName || `Participant ${index + 1}`,
-        sartAnswers: answers,
-        demand,
-        supply,
-        understanding,
-        saScore
-      }
-    })
-}))
+// Get SART responses from test answers, for the selected task
+const sartData = computed(() =>
+  getSARTResponses(
+    testAnswerDocument.value,
+    sartTaskDefinitions.value,
+    selectedTaskIndex.value,
+  ),
+)
 
 // Filter dimensions by category
 const demandDimensions = computed(() => {
@@ -739,6 +753,11 @@ function createRadarChart() {
     }
   }
 }
+
+watch(selectedTaskIndex, () => {
+  detailsModal.value = false
+  selectedResponse.value = null
+})
 
 watchEffect(async () => {
   analytics.value = getSARTData(sartData.value)
